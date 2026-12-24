@@ -50,6 +50,18 @@ FAMILIES = [
 ]
 
 
+# A word that all the names of a family share stays visible: every answer has it.
+SHARED = {'community': 'קהיל(?:ה|ת|ות)', 'doctor': 'רופאו?|רפואה', 'tribe': 'שבט(?:י)?', 'sign': 'מזל(?:ות)?', 'king': 'מלך'}
+
+
+def show_shared(family, text):
+    if family not in SHARED:
+        return text
+    word = re.compile('(?<![א-ת])[ובלמהשכ]{0,3}(?:' + SHARED[family] + ')(?![א-ת])')
+    s = re.sub(r'\[\[(.*?)\]\]', lambda m: '[[' + word.sub(lambda w: ']]' + w[0] + '[[', m[1]) + ']]', text)
+    return re.sub(r'\[\[(\s*)\]\]', r'\1', re.sub(r'\[\[(\s+)', r'\1[[', re.sub(r'(\s+)\]\]', r']]\1', s)))
+
+
 def person_name(head):
     """'אבולעפיה, חיים, ד"ר' -> 'ד"ר חיים אבולעפיה'."""
     head = {'טייב יצחק, הרב': 'טייב, יצחק, הרב', 'האדריכל ברוך (ספיר)': 'ספיר, ברוך, האדריכל'}.get(head, head)
@@ -267,6 +279,8 @@ def main(folder):
                 continue
             masked = hide_spans(masked, leak_spans(name, manual[name], masked))
         masked = hide_spans(masked, acronym_spans(name, masked))
+        family = next((f for f, test in FAMILIES if test(name, text)), None)
+        masked = show_shared(family, masked)
         clue, rest = excerpt(masked)
         visible = re.sub(r'\[\[.*?\]\]', '', clue)
         if 'בשיטת הספירה' in text or len(re.sub('[^א-ת]', '', visible)) < 25 or (name, e['kind']) in names:
@@ -284,7 +298,6 @@ def main(folder):
         group = GROUPS[min(hits)[1]][0] if hits else 'other'
         s = {'n': name, 'k': {'ככר': 'כיכר', 'סמטא': 'סמטה', 'גן, ואתר ההעפלה': 'גן'}.get(e['kind'], e['kind']), 't': clue, 'g': group}
         if who: s['w'] = who
-        family = next((f for f, test in FAMILIES if test(name, text)), None)
         if family == 'short':
             family += '-m' if who or name == 'ח"ן' else ''
         if family: s['f'] = family

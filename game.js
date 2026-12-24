@@ -3,12 +3,16 @@
 // f family: names of one form (years, kings, acronyms...), whose wrong answers come from the same family,
 // e 1 for the well-known streets of the easy level (tools/easy.txt)
 // In t, words that give the answer away are wrapped in [[ ]]; they show as a gap until answered.
+// MEETS (data/meets.js, made by tools/meets.py): streets [guide name, name on the sign, short clue], pairs of streets that meet.
 'use strict';
 const ROUND = 10;
 const LEVELS = [
   { name: 'רמה קלה', about: 'רחובות ושמות מוכרים', best: 'tlv-streets-best-easy', pool: STREETS.filter(s => s.e), seen: new Set() },
   { name: 'כל הרחובות', about: 'גם מי שכמעט אף אחד לא מכיר', best: 'tlv-streets-best', pool: STREETS, seen: new Set() },
+  { name: 'מפגשים', about: 'שתי הגדרות, צומת אחד', best: 'tlv-streets-best-meets', pool: MEETS.pairs, seen: new Set(), meets: true },
 ];
+const meets = MEETS.streets.map(() => new Set());  // for each street, the streets it meets
+MEETS.pairs.forEach(([a, b]) => { meets[a].add(b); meets[b].add(a); });
 const born = s => {  // rough birth year, from "1884–1956" or "המאה ה-3 לפנה"ס"
   const y = /\d{3,4}/.exec(s.y || (s.w && /\(\d{4}-/.exec(s.t))), c = /ה-(\d+)/.exec(s.y);
   return y ? +y[0] : c ? (/לפנה/.test(s.y) ? -c[1] * 100 : c[1] * 100 - 50) : NaN;
@@ -71,6 +75,45 @@ function clue(s, open) {
     return gap;
   });
 }
+// Four real corners. Best is a city block, a-b-c-d: every street is on two of the signs, so both clues are
+// needed and nothing on the signs points at the answer. Without a block: corners that share a street.
+function corners([a, b]) {
+  const id = p => Math.min(...p) + '-' + Math.max(...p);
+  const blocks = [];
+  for (const c of meets[b]) for (const d of meets[a]) if (c !== a && d !== b && c !== d && meets[c].has(d)) blocks.push([[b, c], [c, d], [d, a]]);
+  const wrong = blocks.length ? blocks[Math.floor(Math.random() * blocks.length)] : [];
+  const used = new Set([id([a, b]), ...wrong.map(id)]);
+  const add = list => { const p = shuffle(list).find(p => !used.has(id(p))); if (p) { used.add(id(p)); wrong.push(p); } return p; };
+  const from = s => [...meets[s]].map(t => [s, t]);
+  if (!wrong.length) { add(from(a)); add(from(b)); }
+  while (wrong.length < 3) add(wrong.flatMap(p => p.flatMap(from))) || add(MEETS.pairs);
+  return shuffle([[a, b], ...wrong]);
+}
+const flip = p => Math.random() < .5 ? p : [p[1], p[0]];
+
+// What a question shows, for the two kinds of question: text(open), years, options [{right, face}], answer, rest
+function streetCard(q) {
+  return {
+    text: open => clue(q, open), years: q.y, answer: `זה ${q.k} ${q.n}`, rest: [q.r || ''],
+    options: options(q).map(s => ({ right: s === q, face: [el('small', '', s.k), s.n] })),
+    missed: () => [el('b', '', `${q.k} ${q.n}`), ...clue(q, true), q.r ? ' ' + q.r : ''],
+  };
+}
+function meetCard(pair) {
+  const [a, b] = flip(pair).map(i => MEETS.streets[i]);
+  const lines = open => [a, b].flatMap((s, i) => [i ? el('span', 'corner', 'פינת') : '',
+    el('span', 'half', ...(open ? [el('mark', '', s[1]), ': '] : []), s[2])]);
+  const more = s => { const g = STREETS.find(x => x.n === s[0]); return el('span', 'half', el('b', '', s[1]), ' ', ...clue(g, true)); };
+  return {
+    text: lines, years: '', answer: `זו פינת ${a[1]} ו${/^ו/.test(b[1]) ? '-' : ''}${b[1]}`, rest: [more(a), more(b)],
+    options: corners(pair).map(p => {
+      const [x, y] = flip(p).map(i => MEETS.streets[i][1]);
+      return { right: p[0] === pair[0] && p[1] === pair[1], face: [el('span', '', x), el('small', '', 'פינת'), el('span', '', y)] };
+    }),
+    missed: () => [el('b', '', `${a[1]} פינת ${b[1]}`), a[2] + '. ' + b[2] + '.'],
+  };
+}
+
 function show(...kids) { app.replaceChildren(...kids); scrollTo(0, 0); }
 
 function home() {
@@ -88,6 +131,7 @@ function start() {
   if (pool.length < ROUND) { level.seen.clear(); pool = level.pool; }
   round = { qs: shuffle(pool).slice(0, ROUND), res: [] };
   round.qs.forEach(s => level.seen.add(s));
+  round.cards = round.qs.map(level.meets ? meetCard : streetCard);
   ask();
 }
 function track(answered) {
@@ -98,37 +142,37 @@ function track(answered) {
   return t;
 }
 function ask() {
-  const n = round.res.length, q = round.qs[n];
+  const n = round.res.length, q = round.cards[n];
   const score = el('span', '', `${round.res.filter(Boolean).length} נכונות`);
   const bar = el('div', 'bar', el('span', '', `${level.name}, שאלה ${n + 1} מתוך ${round.qs.length}`), score);
-  const text = el('p', 'clue', ...clue(q, false));
+  const text = el('p', 'clue', ...q.text(false));
   text.tabIndex = -1;
-  const years = el('p', 'years', q.y || '');
+  const years = el('p', 'years', q.years || '');
   const after = el('div', 'after'), rest = el('p', 'rest');
   after.setAttribute('aria-live', 'polite');
   let progress = track();
   const opts = el('div', 'opts');
-  const btns = options(q).map(s => {
-    const b = el('button', 'sign', el('small', '', s.k), s.n);
-    b.onclick = () => answer(s, b);
+  const btns = q.options.map(s => {
+    const b = el('button', 'sign', ...s.face);
+    b.onclick = () => answer(s);
     opts.append(b);
     return { s, b };
   });
   function answer(s) {
-    const ok = s === q;
+    const ok = s.right;
     round.res.push(ok);
     btns.forEach(o => {
       o.b.disabled = true;
-      o.b.classList.add(o.s === q ? 'right' : o.s === s ? 'wrong' : 'dim');
+      o.b.classList.add(o.s.right ? 'right' : o.s === s ? 'wrong' : 'dim');
     });
-    text.replaceChildren(...clue(q, true));
+    text.replaceChildren(...q.text(true));
     score.textContent = `${round.res.filter(Boolean).length} נכונות`;
     const p = track(true); progress.replaceWith(p); progress = p;
     const last = round.res.length === round.qs.length;
     const next = el('button', 'go', last ? 'לתוצאה' : 'השאלה הבאה');
     next.onclick = last ? end : ask;
-    after.append(el('p', 'verdict ' + (ok ? 'ok' : 'bad'), ok ? 'נכון' : `לא. זה ${q.k} ${q.n}`), next);
-    rest.textContent = q.r || '';
+    after.append(el('p', 'verdict ' + (ok ? 'ok' : 'bad'), ok ? 'נכון' : `לא. ${q.answer}`), next);
+    rest.replaceChildren(...q.rest);
     next.focus({ preventScroll: true });
     after.scrollIntoView({ block: 'nearest' });
   }
@@ -144,10 +188,10 @@ function end() {
   menu.onclick = home;
   const h = el('h2', '', `${score} מתוך ${round.qs.length}`);
   h.tabIndex = -1;
-  const missed = round.qs.filter((_, i) => !round.res[i]);
+  const missed = round.cards.filter((_, i) => !round.res[i]);
   const box = el('div', 'end', h, el('p', '', record ? 'שיא חדש.' : `השיא שלך: ${best.get()}.`), el('div', 'next', again, menu));
   if (missed.length) box.append(el('ul', 'miss',
-    ...missed.map(s => el('li', '', el('b', '', `${s.k} ${s.n}`), ...clue(s, true), s.r ? ' ' + s.r : ''))));
+    ...missed.map(q => el('li', '', ...q.missed()))));
   show(box);
   h.focus({ preventScroll: true });
 }

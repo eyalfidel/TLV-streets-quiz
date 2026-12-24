@@ -43,6 +43,9 @@ h1,h2{font-family:"Secular One",sans-serif;font-weight:400;margin:0;outline:none
 .rest:empty{display:none}
 .gap{display:inline-block;width:3.2em;border-bottom:2px solid currentColor;height:1em;vertical-align:baseline}
 .clue mark{background:none;color:var(--sign);font-weight:700}
+.half{display:block}
+.corner{display:block;color:var(--soft);font-size:1.05rem;margin:.15rem 0}
+.rest .half+.half{margin-top:.8rem}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:auto}
 .opts .sign{min-height:6rem;cursor:pointer}
 .opts .sign:hover:enabled{background:var(--sign-deep)}
