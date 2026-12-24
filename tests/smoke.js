@@ -1,0 +1,42 @@
+// node tests/smoke.js [--fixture] : plays two full rounds with real touch on a phone-sized screen.
+// --fixture uses invented streets instead of data/streets.js.
+const { chromium, devices } = require('playwright');
+const path = require('path'), assert = require('assert');
+const fixture = process.argv.includes('--fixture'), shots = process.env.SHOTS;
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] , defaultBrowserType: undefined });
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  if (fixture) await page.route('**/data/streets.js', r => r.fulfill({ contentType: 'text/javascript',
+    body: 'const STREETS=' + JSON.stringify(Array.from({ length: 30 }, (_, i) => ({
+      n: 'דוגמה' + String.fromCharCode(1488 + i % 22) + i, k: i % 5 ? 'רחוב' : 'שדרות', g: 'g' + i % 3,
+      t: `הגדרה מומצאת מספר ${i}: [[שם נסתר ${i}]] היה דמות לבדיקה בלבד, ופעל בעיר שנים רבות.` }))) }));
+  await page.goto('file://' + path.resolve(__dirname, '../index.html'));
+  const shot = n => shots && page.screenshot({ path: `${shots}/${n}.png` });
+  await shot('home');
+  await page.tap('.go');
+  for (let r = 0; r < 2; r++) {
+    let right = 0;
+    for (let i = 0; i < 10; i++) {
+      assert.equal(await page.locator(".track .now").count(), 1);
+      const names = await page.$$eval('.opts .sign', b => b.map(x => x.textContent));
+      assert.equal(new Set(names).size, 4);
+      assert.equal(await page.locator('.clue mark').count(), 0);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow');
+      if (!r && !i) await shot('question');
+      await page.locator('.opts .sign').nth(i % 4).tap();
+      assert.equal(await page.locator('.right').count(), 1);
+      right += await page.locator('.wrong').count() ? 0 : 1;
+      if (!r && !i) await shot('answer');
+      await page.tap('.after .go');
+    }
+    assert.equal(await page.textContent('.end h2'), `${right} מתוך 10`);
+    assert.equal(await page.locator('.miss li').count(), 10 - right);
+    if (!r) await shot('end');
+    await page.tap('.go');
+  }
+  assert.deepEqual(errors, []);
+  await browser.close();
+  console.log('ok');
+})().catch(e => { console.error(e); process.exit(1); });
