@@ -31,6 +31,25 @@ GROUPS = [
 ]
 
 
+# Names of one form. The wrong answers come from the same family, so the form itself gives nothing away.
+MONTHS = 'תשרי חשון כסלו טבת שבט אדר ניסן אייר סיוון תמוז אב אלול'.split()
+FAMILIES = [
+    ('year', lambda n, t: re.fullmatch(r'ת[רש][א-ת]?"[א-ת]', n)),
+    ('month', lambda n, t: n in MONTHS),
+    ('sign', lambda n, t: n.startswith('מזל ')),
+    ('community', lambda n, t: re.match('קהיל(ת|ות) ', n)),
+    ('tribe', lambda n, t: n.startswith('שבט ')),
+    ('rebbe', lambda n, t: n.startswith('הרבי מ')),
+    ('prophet', lambda n, t: n.endswith(' הנביא') or re.match('מ(שלושת )?נביאי הכתב', t)),
+    ('king', lambda n, t: n.endswith(' המלך')),
+    ('heroine', lambda n, t: n in ('אסתר המלכה', 'שלומציון המלכה', 'דבורה הנביאה', 'יעל', 'רות', 'שולמית', 'פועה', 'בת יפתח')),
+    ('doctor', lambda n, t: n.endswith(' הרופא')),
+    ('stream', lambda n, t: n in ('נחל איילון', 'נחל הבשור', 'נחל שורק', 'הירקון', 'הקישון', 'הירדן', 'ארנון', 'קדרון')),
+    ('mountain', lambda n, t: n in ('הר נבו', 'הר סיני', 'הר ציון', 'התבור', 'החרמון', 'הגלבוע', 'גריזים', 'עצמון', 'הכרמל')),
+    ('short', lambda n, t: ACRONYM.fullmatch(n)),
+]
+
+
 def person_name(head):
     """'אבולעפיה, חיים, ד"ר' -> 'ד"ר חיים אבולעפיה'."""
     head = {'טייב יצחק, הרב': 'טייב, יצחק, הרב', 'האדריכל ברוך (ספיר)': 'ספיר, ברוך, האדריכל'}.get(head, head)
@@ -125,6 +144,89 @@ def hide(name, text):
     return re.sub(r'\]\]([ -]|, )\[\[', r'\1', s)
 
 
+def hide_spans(text, spans):
+    """Adds [[ ]] around text[a:b] for each span; positions are in the text without marks."""
+    plain, on, inside = [], [], False
+    for part in re.split(r'(\[\[|\]\])', text):
+        if part in ('[[', ']]'):
+            inside = part == '[['
+        else:
+            plain += part
+            on += [inside] * len(part)
+    for a, b in spans:
+        on[a:b] = [True] * (b - a)
+    out = ''
+    for i, c in enumerate(plain):
+        if on[i] and (i == 0 or not on[i - 1]):
+            out += '[['
+        out += c
+        if on[i] and (i + 1 == len(on) or not on[i + 1]):
+            out += ']]'
+    return re.sub(r'\]\]([ -]|, )\[\[', r'\1', out)
+
+
+WORD = '[א-ת](?:["\'א-ת]*[א-ת\'])?'
+ACRONYM = re.compile('ה?([א-ת\']+"[א-ת])')
+
+
+def acronym_spans(name, text):
+    """The words an acronym stands for, or the acronym of a full name: either one gives the name away."""
+    plain = re.sub(r'\[\[|\]\]', '', text)
+    words = [(m[0], m.start(), m.end()) for m in re.finditer(WORD, plain)]
+    spans = [m.span() for m in re.finditer(r'[ובה]?ראשי[- ]ה?תיבות(?: (?:שמו|שמה|כינויו))?(?: של)?', plain)]
+    names = [w for w in re.findall(WORD, name) if w not in TITLES]
+    short = [w for w in names if ACRONYM.fullmatch(w)]
+    for w in short:
+        for letters in {re.sub('[^א-ת]', '', w), re.sub('[^א-ת]', '', w[1:]) if w[0] == 'ה' else re.sub('[^א-ת]', '', w)}:
+            letters = letters.translate(FINALS)
+            found = None
+            for i in range(min(len(words), 60)):
+                j, last = 0, i
+                for k in range(i, min(i + len(letters) + 3, len(words))):
+                    if j < len(letters) and words[k][0][0] == letters[j] and '"' not in words[k][0]:
+                        j, last = j + 1, k
+                    elif k == i:
+                        break
+                size = last - i
+                if j == len(letters) and (found is None or size < found[1] - found[0]):
+                    found = (i, last)
+            if found:
+                spans.append((words[found[0]][1], words[found[1]][2]))
+                break
+    if not short:
+        first = ''.join(w[0] for w in names if w not in ('בן', 'אבן', 'די', 'דה', 'של'))
+        for w, a, b in words:
+            letters = re.sub('^(?:מהר|ה?ר)', '', w.replace('"', '')).replace('ב', '') if '"' in w else ''
+            if len(letters) > 1 and letters.translate(FINALS) in (first.translate(FINALS).replace('ב', ''), first.translate(FINALS)):
+                spans.append((a, b))
+    return spans
+
+
+def leaks():
+    """tools/leaks.txt: {name: [words to hide]}, or None for a street that stays out of the game."""
+    out = {}
+    for ln in (ROOT / 'tools/leaks.txt').read_text(encoding='utf8').splitlines():
+        if ln.strip() and not ln.startswith('#'):
+            name, what = (x.strip() for x in ln.split('|'))
+            if name in out:
+                raise SystemExit(f'tools/leaks.txt has {name} twice')
+            out[name] = None if what == 'בחוץ' else [w.strip() for w in what.split(';')]
+    return out
+
+
+MISSING = []  # words in tools/leaks.txt that the definition does not have
+
+
+def leak_spans(name, words, text):
+    plain, spans = re.sub(r'\[\[|\]\]', '', text), []
+    for w in words:
+        hits = [m.span() for m in re.finditer('(?<![א-ת])' + re.escape(w) + '(?![א-ת])', plain)]
+        if not hits:
+            MISSING.append(f'{name}: {w}')
+        spans += hits
+    return spans
+
+
 def excerpt(t, most=270):
     """(clue, rest): whole sentences up to about `most` characters."""
     parts = re.split(r'(?<=[א-ת\d)"\]]{2}\.)\s+(?=[א-ת"(\[\d])', t)
@@ -145,7 +247,8 @@ def fix_years(y):
 
 def main(folder):
     extract.fetch(folder)
-    streets, skipped, names = [], [], set()
+    streets, skipped, names, manual = [], [], set(), leaks()
+    used = set()
     for e in extract.entries(folder):
         e = book_entry(e) if e['src'] == 'book' else later_entry(e)
         if not e or not e['body']:
@@ -154,6 +257,16 @@ def main(folder):
         name = re.sub(r'\s+', ' ', re.sub(r'\s*[\[\]]', '', e['name'])).strip()
         text = re.sub(r'\s+', ' ', e['body']).strip()
         masked = hide(e['hide'] + ' ' + name, text)
+        if text.startswith('ראו לעיל'):
+            skipped.append(('ref', name))
+            continue
+        if name in manual:
+            used.add(name)
+            if manual[name] is None:
+                skipped.append(('too easy', name))
+                continue
+            masked = hide_spans(masked, leak_spans(name, manual[name], masked))
+        masked = hide_spans(masked, acronym_spans(name, masked))
         clue, rest = excerpt(masked)
         visible = re.sub(r'\[\[.*?\]\]', '', clue)
         if 'בשיטת הספירה' in text or len(re.sub('[^א-ת]', '', visible)) < 25 or (name, e['kind']) in names:
@@ -171,12 +284,20 @@ def main(folder):
         group = GROUPS[min(hits)[1]][0] if hits else 'other'
         s = {'n': name, 'k': {'ככר': 'כיכר', 'סמטא': 'סמטה', 'גן, ואתר ההעפלה': 'גן'}.get(e['kind'], e['kind']), 't': clue, 'g': group}
         if who: s['w'] = who
+        family = next((f for f, test in FAMILIES if test(name, text)), None)
+        if family == 'short':
+            family += '-m' if who or name == 'ח"ן' else ''
+        if family: s['f'] = family
         if years: s['y'] = years
         if rest: s['r'] = re.sub(r'\[\[|\]\]', '', rest)
         if e['map']: s['m'] = e['map']
         streets.append(s)
     lines = (ROOT / 'tools/easy.txt').read_text(encoding='utf8').splitlines()
     easy = {n for ln in lines if not ln.startswith('#') for n in ln.split('|') if n}
+    if MISSING:
+        raise SystemExit('tools/leaks.txt has words that are not in the definition: ' + ', '.join(MISSING))
+    if set(manual) - used:
+        raise SystemExit(f'tools/leaks.txt has names that are not in the guide: {set(manual) - used}')
     unknown = easy - {s['n'] for s in streets}
     if unknown:
         raise SystemExit(f'tools/easy.txt has names that are not in the guide: {unknown}')

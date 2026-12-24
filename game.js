@@ -1,5 +1,6 @@
 // STREETS (data/streets.js, made by tools/build.py):
 // n name, k "רחוב"/"שדרות"/..., t clue, r rest of the definition, y years, g topic, w "m"/"f", m [map, square],
+// f family: names of one form (years, kings, acronyms...), whose wrong answers come from the same family,
 // e 1 for the well-known streets of the easy level (tools/easy.txt)
 // In t, words that give the answer away are wrapped in [[ ]]; they show as a gap until answered.
 'use strict';
@@ -42,6 +43,11 @@ function clash(a, b) {
 }
 function options(q) {
   const out = [q];
+  if (q.f) {
+    const kin = level.pool.filter(s => s.f === q.f), all = STREETS.filter(s => s.f === q.f);
+    const from = kin.length > 3 ? kin : all;
+    if (from.length > 3) return shuffle([q, ...shuffle(from.filter(s => s !== q)).slice(0, 3)]);
+  }
   // w: "m"/"f" for people, missing otherwise. A small group is widened, so the same answers don't repeat.
   const alike = level.pool.filter(s => s.w === q.w), group = alike.filter(s => s.g === q.g);
   const year = born(q), far = s => Math.abs(born(s) - year);
