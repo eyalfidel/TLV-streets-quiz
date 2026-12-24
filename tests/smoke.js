@@ -16,7 +16,7 @@ const fixture = process.argv.includes('--fixture'), shots = process.env.SHOTS;
     body: 'const MEETS=' + JSON.stringify({
       streets: Array.from({ length: 30 }, (_, i) => ['דוגמה' + String.fromCharCode(1488 + i) + i, 'שלט' + i, 'הגדרה קצרה ' + i]),
       pairs: Array.from({ length: 25 }, (_, i) => [i % 5, 5 + Math.floor(i / 5)]) }) }));
-  await page.goto('file://' + path.resolve(__dirname, '../index.html'));
+  await page.goto('file://' + path.resolve(__dirname, process.env.PAGE || '../index.html'));
   // compared with the screen itself: innerWidth grows together with a page that is too wide
   const fits = async where => assert(await page.evaluate(() => document.documentElement.scrollWidth) <= page.viewportSize().width, 'too wide: ' + where);
   const shot = n => shots && page.screenshot({ path: `${shots}/${n}.png` });
