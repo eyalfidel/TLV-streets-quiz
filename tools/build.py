@@ -175,6 +175,14 @@ def main(folder):
         if rest: s['r'] = re.sub(r'\[\[|\]\]', '', rest)
         if e['map']: s['m'] = e['map']
         streets.append(s)
+    lines = (ROOT / 'tools/easy.txt').read_text(encoding='utf8').splitlines()
+    easy = {n for ln in lines if not ln.startswith('#') for n in ln.split('|') if n}
+    unknown = easy - {s['n'] for s in streets}
+    if unknown:
+        raise SystemExit(f'tools/easy.txt has names that are not in the guide: {unknown}')
+    for s in streets:
+        if s['n'] in easy:
+            s['e'] = 1
     body = ',\n'.join(json.dumps(s, ensure_ascii=False, separators=(',', ':')) for s in streets)
     (ROOT / 'data/streets.js').write_text('// נבנה על ידי tools/build.py מתוך מדריך הרחובות, באדיבות עיריית תל אביב-יפו\n'
                                           f'const STREETS = [\n{body}\n];\n', encoding='utf8')

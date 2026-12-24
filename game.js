@@ -1,14 +1,19 @@
 // STREETS (data/streets.js, made by tools/build.py):
-// n name, k "רחוב"/"שדרות"/..., t clue, r rest of the definition, y years, g topic, w "m"/"f", m [map, square]
+// n name, k "רחוב"/"שדרות"/..., t clue, r rest of the definition, y years, g topic, w "m"/"f", m [map, square],
+// e 1 for the well-known streets of the easy level (tools/easy.txt)
 // In t, words that give the answer away are wrapped in [[ ]]; they show as a gap until answered.
 'use strict';
-const ROUND = 10, BEST = 'tlv-streets-best';
+const ROUND = 10;
+const LEVELS = [
+  { name: 'רמה קלה', about: 'רחובות ושמות מוכרים', best: 'tlv-streets-best-easy', pool: STREETS.filter(s => s.e), seen: new Set() },
+  { name: 'כל הרחובות', about: 'גם מי שכמעט אף אחד לא מכיר', best: 'tlv-streets-best', pool: STREETS, seen: new Set() },
+];
 const born = s => {  // rough birth year, from "1884–1956" or "המאה ה-3 לפנה"ס"
   const y = /\d{3,4}/.exec(s.y || (s.w && /\(\d{4}-/.exec(s.t))), c = /ה-(\d+)/.exec(s.y);
   return y ? +y[0] : c ? (/לפנה/.test(s.y) ? -c[1] * 100 : c[1] * 100 - 50) : NaN;
 };
 const app = document.getElementById('app');
-let seen = new Set(), round;
+let level = LEVELS[0], round;
 
 function shuffle(a) {
   a = [...a];
@@ -25,8 +30,8 @@ function el(tag, cls, ...kids) {
   return e;
 }
 const best = {
-  get() { try { return +localStorage.getItem(BEST) || 0; } catch { return 0; } },
-  set(v) { try { localStorage.setItem(BEST, v); } catch { /* private mode */ } },
+  get(l = level) { try { return +localStorage.getItem(l.best) || 0; } catch { return 0; } },
+  set(v) { try { localStorage.setItem(level.best, v); } catch { /* private mode */ } },
 };
 
 // Two streets clash if one could be a fair answer to the other's definition.
@@ -38,11 +43,11 @@ function clash(a, b) {
 function options(q) {
   const out = [q];
   // w: "m"/"f" for people, missing otherwise. A small group is widened, so the same answers don't repeat.
-  const alike = STREETS.filter(s => s.w === q.w), group = alike.filter(s => s.g === q.g);
+  const alike = level.pool.filter(s => s.w === q.w), group = alike.filter(s => s.g === q.g);
   const year = born(q), far = s => Math.abs(born(s) - year);
   // People are compared with others of their time: the 25 closest by birth.
   const near = a => isNaN(year) ? a : a.filter(s => far(s) >= 0).sort((x, y) => far(x) - far(y)).slice(0, 25);
-  for (const pool of [near(group.length < 12 ? alike : group), near(alike), alike, STREETS]) {
+  for (const pool of [near(group.length < 12 ? alike : group), near(alike), alike, level.pool, STREETS]) {
     for (const s of shuffle(pool)) {
       if (out.length === 4) break;
       if (!out.includes(s) && !out.some(o => clash(o, s))) out.push(s);
@@ -63,18 +68,20 @@ function clue(s, open) {
 function show(...kids) { app.replaceChildren(...kids); scrollTo(0, 0); }
 
 function home() {
-  const go = el('button', 'go', 'מתחילים');
-  go.onclick = start;
+  const levels = el('div', 'levels', ...LEVELS.map(l => {
+    const b = el('button', 'go', l.name), top = best.get(l);
+    b.onclick = () => { level = l; start(); };
+    return el('div', '', b, el('p', '', l.about), top ? el('p', 'best', `השיא שלך: ${top} מתוך ${ROUND}`) : '');
+  }));
   const box = el('div', 'home', el('h1', 'sign', 'על שם מי?'),
-    el('p', '', 'הגדרה אחת ממדריך הרחובות של תל אביב-יפו, ארבעה שלטים. איזה רחוב זה?'), go);
-  if (best.get()) box.append(el('p', 'best', `השיא שלך: ${best.get()} מתוך ${ROUND}`));
+    el('p', '', 'הגדרה אחת ממדריך הרחובות של תל אביב-יפו, ארבעה שלטים. איזה רחוב זה?'), levels);
   show(box);
 }
 function start() {
-  let pool = STREETS.filter(s => !seen.has(s));
-  if (pool.length < ROUND) { seen = new Set(); pool = STREETS; }
+  let pool = level.pool.filter(s => !level.seen.has(s));
+  if (pool.length < ROUND) { level.seen.clear(); pool = level.pool; }
   round = { qs: shuffle(pool).slice(0, ROUND), res: [] };
-  round.qs.forEach(s => seen.add(s));
+  round.qs.forEach(s => level.seen.add(s));
   ask();
 }
 function track(answered) {
@@ -87,7 +94,7 @@ function track(answered) {
 function ask() {
   const n = round.res.length, q = round.qs[n];
   const score = el('span', '', `${round.res.filter(Boolean).length} נכונות`);
-  const bar = el('div', 'bar', el('span', '', `שאלה ${n + 1} מתוך ${round.qs.length}`), score);
+  const bar = el('div', 'bar', el('span', '', `${level.name}, שאלה ${n + 1} מתוך ${round.qs.length}`), score);
   const text = el('p', 'clue', ...clue(q, false));
   text.tabIndex = -1;
   const years = el('p', 'years', q.y || '');
@@ -127,10 +134,12 @@ function end() {
   if (record) best.set(score);
   const again = el('button', 'go', 'סיבוב נוסף');
   again.onclick = start;
+  const menu = el('button', 'link', 'להחלפת רמה');
+  menu.onclick = home;
   const h = el('h2', '', `${score} מתוך ${round.qs.length}`);
   h.tabIndex = -1;
   const missed = round.qs.filter((_, i) => !round.res[i]);
-  const box = el('div', 'end', h, el('p', '', record ? 'שיא חדש.' : `השיא שלך: ${best.get()}.`), again);
+  const box = el('div', 'end', h, el('p', '', record ? 'שיא חדש.' : `השיא שלך: ${best.get()}.`), el('div', 'next', again, menu));
   if (missed.length) box.append(el('ul', 'miss',
     ...missed.map(s => el('li', '', el('b', '', `${s.k} ${s.n}`), ...clue(s, true), s.r ? ' ' + s.r : ''))));
   show(box);
