@@ -69,3 +69,32 @@ h1,h2{font-family:"Secular One",sans-serif;font-weight:400;margin:0;outline:none
   .opts .right{animation:pop .25s ease-out}
   @keyframes pop{50%{transform:scale(1.04)}}
 }
+
+/* the group game */
+.rules h1{font-size:clamp(2.4rem,11vw,3.6rem);color:var(--sign)}
+.rules h2{font-size:1.4rem;margin-top:2rem}
+.rules p{margin:.4rem 0 1rem}
+.rules ul{margin:1.4rem 0 0;padding-inline-start:1.2rem}
+.rules li{margin-bottom:.5rem}
+.join{display:flex;flex-wrap:wrap;gap:.7rem}
+.code{font:400 1.4rem/1 "Secular One",sans-serif;width:6.5rem;text-align:center;direction:ltr;border:2px solid var(--ink);border-radius:.4rem;background:#fff;color:var(--ink);min-height:3.2rem}
+.score{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.7rem;font-size:1.05rem}
+.score b{font-weight:700}
+.team{font:400 1.1rem/1 "Secular One",sans-serif;padding:.55rem .8rem;border-radius:.4rem}
+.team.now{outline:3px solid var(--ink);outline-offset:2px}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
+.board .sign{font-size:.98rem;line-height:1.1;min-height:3.35rem;padding:.35rem .4rem;cursor:pointer;border-radius:.4rem;box-shadow:inset 0 0 0 2px var(--sign),inset 0 0 0 3px #fff,0 1px 2px #0004}
+.board .sign small{font-size:.75rem;opacity:1;font-family:"Frank Ruhl Libre",serif}
+.board .picked{outline:3px solid #d98a00;outline-offset:1px}
+.team,.board [class*=side-]{background:var(--side);color:#fff;box-shadow:none}
+.side-n{--side:#17734a} .side-s{--side:#a8431a} .side-x{--side:#d9cfba} .side-t{--side:#16181b}
+.board .side-x{color:var(--ink)}
+.board .faint{opacity:.45}
+.panel{position:sticky;bottom:0;background:var(--wall);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem 1rem;min-height:5.4rem;padding:.6rem 0;line-height:1.35}
+.panel p{margin:0;flex:1 1 12rem}
+.tools{display:flex;justify-content:space-between}
+.tools[hidden]{display:none}
+@media (min-width:640px){.board{grid-template-columns:repeat(6,minmax(0,1fr))} .board .sign{min-height:5rem}}
+@media (max-width:500px){
+  .home{gap:1rem} .home .sign{padding:1rem 1.6rem} .home .levels{gap:.7rem} .home .levels p{font-size:1rem;line-height:1.4;margin-top:.2rem}
+}

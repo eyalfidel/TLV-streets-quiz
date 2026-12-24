@@ -122,6 +122,9 @@ function home() {
     b.onclick = () => { level = l; start(); };
     return el('div', '', b, el('p', '', l.about), top ? el('p', 'best', `השיא שלך: ${top} מתוך ${ROUND}`) : '');
   }));
+  const group = el('button', 'go', 'שם רחוב');
+  group.onclick = teams;
+  levels.append(el('div', '', group, el('p', '', 'משחק לשתי קבוצות: רמז של מילה אחת, 24 שלטים')));
   const box = el('div', 'home', el('h1', 'sign', 'על שם מי?'),
     el('p', '', 'הגדרה אחת ממדריך הרחובות של תל אביב-יפו, ארבעה שלטים. איזה רחוב זה?'), levels);
   show(box);
